@@ -1,11 +1,19 @@
 import { HStack } from '@chakra-ui/react';
 import { useAppContext } from '../../context/AppContext';
+import { getGameInfo } from '../../services/api';
 import { formatQuarter, playerLabel } from '../../utils/format';
 import SelectFilter from '../common/SelectFilter';
 import ToggleFilter from '../common/ToggleFilter';
 
 // 選手の選択肢の値（チーム名と背番号をつなげる）
 const PLAYER_KEY_SEPARATOR = '|';
+
+/** 試合の選択肢の表示。試合の一覧にあれば、対戦日と相手も出す */
+const gameLabel = (gameId) => {
+  const info = getGameInfo(gameId);
+  const detail = [info?.date, info?.team_b].filter(Boolean).join(' ');
+  return detail ? `試合 ${gameId}（${detail}）` : `試合 ${gameId}`;
+};
 
 /**
  * 共通の絞り込み条件（AppContext の eventFilter）を編集するバー。
@@ -45,25 +53,30 @@ const EventFilterBar = () => {
       {loadSummary.game_ids.length > 1 && (
         <SelectFilter
           placeholder="すべての試合"
-          options={loadSummary.game_ids.map((g) => ({ value: g, label: `試合 ${g}` }))}
+          options={loadSummary.game_ids.map((g) => ({ value: g, label: gameLabel(g) }))}
           value={eventFilter.game_id}
           onChange={(game_id) => update({ game_id })}
         />
       )}
-      <SelectFilter
-        placeholder="すべてのチーム"
-        options={loadSummary.teams.map((t) => ({ value: t, label: t }))}
-        value={eventFilter.team}
-        // チームを変えたら選手の選択は外す
-        onChange={(team) => update({ team, jersey_number: null })}
-      />
-      <SelectFilter placeholder="全選手" options={playerOptions} value={selectedPlayer} onChange={handlePlayerChange} />
-      <SelectFilter
-        placeholder="全クォーター"
-        options={loadSummary.quarters.map((q) => ({ value: q, label: formatQuarter(q) }))}
-        value={eventFilter.quarter}
-        onChange={(quarter) => update({ quarter })}
-      />
+      {/* トップ・詳細分析・対戦比較表・ゲームフローチャートは試合全体の画面なので、試合以外の絞り込みは使わない */}
+      {!['top', 'detail', 'comparison', 'gameFlow'].includes(activeView) && (
+        <>
+          <SelectFilter
+            placeholder="すべてのチーム"
+            options={loadSummary.teams.map((t) => ({ value: t, label: t }))}
+            value={eventFilter.team}
+            // チームを変えたら選手の選択は外す
+            onChange={(team) => update({ team, jersey_number: null })}
+          />
+          <SelectFilter placeholder="全選手" options={playerOptions} value={selectedPlayer} onChange={handlePlayerChange} />
+          <SelectFilter
+            placeholder="全クォーター"
+            options={loadSummary.quarters.map((q) => ({ value: q, label: formatQuarter(q) }))}
+            value={eventFilter.quarter}
+            onChange={(quarter) => update({ quarter })}
+          />
+        </>
+      )}
       {activeView === 'events' && (
         <ToggleFilter
           id="shots-only"

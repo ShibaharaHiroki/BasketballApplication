@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 
 import dotenv from 'dotenv';
 
-import { getDataDir, listDataFiles, loadFiles } from '../core/data_loader.js';
+import { getDataDir, listDataFiles, loadFiles, readGameList } from '../core/data_loader.js';
 
 const BACKEND_DIR = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const OUTPUT_DIR = path.resolve(BACKEND_DIR, '../frontend/public/data');
@@ -30,7 +30,9 @@ if (sources.length === 0) {
 
 const outputs = new Map();
 const files = [];
+let games;
 try {
+  games = await readGameList();
   for (const { file_name: name, size_bytes, modified_at } of sources) {
     const { events, loaded } = await loadFiles([name]);
     const json = JSON.stringify(events);
@@ -50,6 +52,6 @@ try {
 fs.rmSync(OUTPUT_DIR, { recursive: true, force: true });
 fs.mkdirSync(OUTPUT_DIR, { recursive: true });
 for (const [name, json] of outputs) fs.writeFileSync(path.join(OUTPUT_DIR, name), json);
-fs.writeFileSync(path.join(OUTPUT_DIR, 'index.json'), JSON.stringify({ files }));
+fs.writeFileSync(path.join(OUTPUT_DIR, 'index.json'), JSON.stringify({ files, games }));
 
 console.log(`[ok] ${files.length} ファイルを変換しました: ${OUTPUT_DIR}`);

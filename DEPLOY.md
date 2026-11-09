@@ -20,7 +20,7 @@
 
 ## 公開と更新
 
-1. 試合データの CSV / Excel を `backend/data/input/` に置きます。
+1. 試合データの CSV / Excel を `backend/data/input/` に置きます。別のフォルダを使うときは、`backend/.env` に `DATA_DIR=そのフォルダ` と書きます。`*_box_score.csv` と `game_list.xlsx` は読み込まれません。
 2. ビルドします。`frontend/public/data/` に JSON ができ、`frontend/build/` に公開用のファイルがまとまります。
 
    ```bash

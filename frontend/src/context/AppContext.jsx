@@ -11,9 +11,10 @@ export const AppProvider = ({ children }) => {
   const [eventFilter, setEventFilter] = useState({});
   const [eventsOffset, setEventsOffset] = useState(0);
   const [eventsPage, setEventsPage] = useState(null);
-  const [activeView, setActiveView] = useState('shotChart');
+  const [activeView, setActiveView] = useState('top');
   const [shotChart, setShotChart] = useState(null);
-  const [showZoneLabels, setShowZoneLabels] = useState(false);
+  const [shotChartMode, setShotChartMode] = useState('points');
+  const [showRadialColor, setShowRadialColor] = useState(true);
   const [boxScore, setBoxScore] = useState(null);
   const [contribution, setContribution] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -38,8 +39,10 @@ export const AppProvider = ({ children }) => {
         setActiveView,
         shotChart,
         setShotChart,
-        showZoneLabels,
-        setShowZoneLabels,
+        shotChartMode,
+        setShotChartMode,
+        showRadialColor,
+        setShowRadialColor,
         boxScore,
         setBoxScore,
         contribution,

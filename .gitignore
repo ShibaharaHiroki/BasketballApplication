@@ -6,9 +6,6 @@ frontend/public/data/
 frontend/.env
 backend/.env
 
-# 旧 Python 版の仮想環境（残っている場合）
-backend/venv/
-
 # データ（キャッシュと入力 CSV はリポジトリに含めない）
 backend/data/*
 !backend/data/.gitkeep

@@ -15,7 +15,7 @@ export function summarizeEvents(events) {
   };
 }
 
-const playerKey = (team, jersey) => JSON.stringify([team, jersey]);
+export const playerKey = (team, jersey) => JSON.stringify([team, jersey]);
 
 /** 記録に出てくる選手（チーム・背番号）。チーム名、背番号の数値順。 */
 function listPlayers(events) {
@@ -34,24 +34,24 @@ const REGULATION_QUARTERS = 4;
 const QUARTER_SEC = 600; // 高校・FIBA: 1 クォーター 10 分
 const OVERTIME_SEC = 300; // 延長: 5 分
 
-function quarterStartSec(quarter) {
+export function quarterStartSec(quarter) {
   if (quarter <= REGULATION_QUARTERS) return (quarter - 1) * QUARTER_SEC;
   return REGULATION_QUARTERS * QUARTER_SEC + (quarter - REGULATION_QUARTERS - 1) * OVERTIME_SEC;
 }
 
-function quarterLengthSec(quarter) {
+export function quarterLengthSec(quarter) {
   return quarter <= REGULATION_QUARTERS ? QUARTER_SEC : OVERTIME_SEC;
 }
 
 /** 試合開始からの経過秒（time_sec はクォーター内の経過秒）。 */
-function gameClockSec(event) {
+export function gameClockSec(event) {
   return quarterStartSec(event.quarter) + event.time_sec;
 }
 
 // ---------- 出場時間（選手交代から計算） ----------
 
-const SUB_IN_ACTION = '選手交代(出)'; // コートに出る
-const SUB_OUT_ACTION = '選手交代(戻)'; // ベンチに戻る
+export const SUB_IN_ACTION = '選手交代(出)'; // コートに出る
+export const SUB_OUT_ACTION = '選手交代(戻)'; // ベンチに戻る
 
 /**
  * 1 試合分のイベントから、選手ごとのコートにいた時間帯 [開始秒, 終了秒] を求める。

@@ -53,12 +53,3 @@ export function parseGetEventsRequest(rawBody) {
   if (limit < 1 || limit > MAX_LIMIT) throw invalid('limit', `1 以上 ${MAX_LIMIT} 以下を指定してください`);
   return { filter: parseFilter(body.filter), offset, limit };
 }
-
-/** file_names が null のときは入力フォルダ内のすべてのファイルを読み込む。 */
-export function parseLoadDataRequest(rawBody) {
-  const fileNames = parseBody(rawBody).file_names ?? null;
-  if (fileNames !== null && !(Array.isArray(fileNames) && fileNames.every((n) => typeof n === 'string'))) {
-    throw invalid('file_names', '文字列の配列を指定してください');
-  }
-  return { file_names: fileNames };
-}

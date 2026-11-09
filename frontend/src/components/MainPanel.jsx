@@ -1,15 +1,23 @@
 import { Box, Flex, Tab, TabList, TabPanel, TabPanels, Tabs } from '@chakra-ui/react';
 import { useAppContext } from '../context/AppContext';
 import BoxScoreView from './boxscore/BoxScoreView';
+import ComparisonView from './comparison/ComparisonView';
 import ContributionView from './contribution/ContributionView';
 import DataExplorer from './data/DataExplorer';
+import DetailedAnalysis from './detail/DetailedAnalysis';
 import EventFilterBar from './data/EventFilterBar';
+import GameFlowView from './flow/GameFlowView';
 import ShotChart from './shot/ShotChart';
+import GameOverview from './top/GameOverview';
 
 const VIEWS = [
+  { key: 'top', label: 'トップ', render: () => <GameOverview /> },
   { key: 'shotChart', label: 'シュートチャート', render: () => <ShotChart /> },
   { key: 'boxScore', label: 'ボックススコア', render: () => <BoxScoreView /> },
-  { key: 'contribution', label: '貢献度', render: () => <ContributionView /> },
+  { key: 'contribution', label: '貢献度・期待値', render: () => <ContributionView /> },
+  { key: 'detail', label: '詳細分析', render: () => <DetailedAnalysis /> },
+  { key: 'comparison', label: '対戦比較表', render: () => <ComparisonView /> },
+  { key: 'gameFlow', label: 'ゲームフローチャート', render: () => <GameFlowView /> },
   { key: 'events', label: 'プレイバイプレイ', render: () => <DataExplorer /> },
 ];
 

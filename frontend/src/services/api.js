@@ -6,13 +6,15 @@
  */
 import { parseFilterRequest, parseGetEventsRequest } from '../../../backend/api/validation.js';
 import { buildBoxScore, summarizeEvents } from '../../../backend/core/aggregations.js';
-import { buildContribution, buildShotChart } from '../../../backend/core/analysis.js';
+import { buildContribution, buildDetailedAnalysis, buildGameFlow, buildShotChart } from '../../../backend/core/analysis.js';
 import { filterEvents } from '../../../backend/core/filters.js';
 
 // 読み込んだイベント。ブラウザの画面ごとに持つので、他の利用者には影響しない
 let loadedEvents = null;
 // data/index.json の内容（ファイル名 → 一覧の項目）
 let fileEntries = new Map();
+// data/index.json の試合の一覧（試合 ID → 対戦日・大会名・チーム）
+let gameInfo = new Map();
 
 const fetchJson = async (path) => {
   const res = await fetch(`data/${path}`, { cache: 'no-cache' });
@@ -30,10 +32,14 @@ const getLoadedEvents = () => {
 };
 
 export const listFiles = async () => {
-  const { files } = await fetchJson('index.json');
+  const { files, games } = await fetchJson('index.json');
   fileEntries = new Map(files.map((f) => [f.file_name, f]));
+  gameInfo = new Map(games.map((g) => [g.game_id, g]));
   return { files };
 };
+
+/** 試合の一覧にある情報。一覧にない試合は undefined。 */
+export const getGameInfo = (gameId) => gameInfo.get(gameId);
 
 /** 同じ試合が複数のファイルに入っていると二重に集計されるため、警告を作る。 */
 const duplicateGameWarnings = (entries) => {
@@ -90,6 +96,40 @@ export const getBoxScore = async (req) => {
 export const getContribution = async (req) => {
   const { filter } = parseFilterRequest(req);
   return buildContribution(getLoadedEvents(), filter);
+};
+
+/** チームの並び。試合の一覧の Team A を先にする。 */
+const orderTeams = (gameId, teams) => {
+  const teamA = getGameInfo(gameId)?.team_a;
+  return [...teams].sort((a, b) => Number(b.team === teamA) - Number(a.team === teamA));
+};
+
+/** トップ画面の試合の概要。得点はプレーバイプレーから計算する。 */
+export const getGameOverview = async ({ game_id: gameId }) => {
+  const { quarters, teams } = buildBoxScore(getLoadedEvents(), { game_id: gameId });
+  const info = getGameInfo(gameId);
+  return {
+    date: info?.date ?? null,
+    tournament: info?.name ?? '',
+    quarters,
+    teams: orderTeams(gameId, teams).map((t) => ({
+      team: t.team,
+      points: t.line_score.map((l) => l.points),
+      total: t.totals.pts,
+    })),
+  };
+};
+
+/** 詳細分析（1 試合）。 */
+export const getDetailedAnalysis = async ({ game_id: gameId }) => {
+  const { teams } = buildDetailedAnalysis(getLoadedEvents(), gameId);
+  return { teams: orderTeams(gameId, teams) };
+};
+
+/** ゲームフローチャート（1 試合）。 */
+export const getGameFlow = async ({ game_id: gameId }) => {
+  const { quarters, teams } = buildGameFlow(getLoadedEvents(), gameId);
+  return { quarters, teams: orderTeams(gameId, teams) };
 };
 
 export const extractErrorMessage = (err) => (err instanceof Error ? err.message : String(err));

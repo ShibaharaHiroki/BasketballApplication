@@ -9,7 +9,6 @@
     "postinstall": "cd backend && npm install && cd ../frontend && npm install --include=dev",
     "data:build": "node backend/scripts/build-data.mjs",
     "build": "npm run build --prefix frontend",
-    "build:static": "npm run data:build && npm run build",
-    "start": "npm start --prefix backend"
+    "build:static": "npm run data:build && npm run build"
   }
 }
