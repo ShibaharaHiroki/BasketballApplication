@@ -1,13 +1,22 @@
 /**
  * 画面が使うデータ処理。サーバーのプログラムは使わず、すべてブラウザの中で行う。
  *
- * 公開フォルダの data/ にある JSON（npm run data:build で作る）を読み、backend/core の集計処理にかける。
+ * 公開フォルダの data/ にある JSON（npm run data:build で作る）か、利用者が Google ドライブから選んだファイルを読み、
+ * backend/core の集計処理にかける。
  * 利用者の制限はサーバーの Basic 認証で行う（DEPLOY.md）。
  */
 import { parseFilterRequest, parseGetEventsRequest } from '../../../backend/api/validation.js';
 import { buildBoxScore, summarizeEvents } from '../../../backend/core/aggregations.js';
 import { buildContribution, buildDetailedAnalysis, buildGameFlow, buildShotChart } from '../../../backend/core/analysis.js';
 import { filterEvents } from '../../../backend/core/filters.js';
+import {
+  DataFormatError,
+  SUPPORTED_EXTENSIONS,
+  extensionOf,
+  preprocess,
+  readTableFromBytes,
+} from '../../../backend/core/play_by_play.js';
+import { uniqueSorted } from '../../../backend/core/utils.js';
 
 // 読み込んだイベント。ブラウザの画面ごとに持つので、他の利用者には影響しない
 let loadedEvents = null;
@@ -74,6 +83,45 @@ export const loadData = async ({ file_names: fileNames }) => {
     })),
     warnings: [...entries.flatMap((f) => f.warnings), ...duplicateGameWarnings(entries)],
     ...summarizeEvents(events),
+  };
+};
+
+/**
+ * 利用者の手元から受け取ったファイル（[{ name, bytes }]。Google ドライブから）を読み込む。
+ * 公開されている試合データの代わりに、これを集計に使う。ファイルはサーバーに送らない。
+ */
+export const loadLocalFiles = async (files) => {
+  const entries = [];
+  const allEvents = [];
+  for (const { name, bytes } of files) {
+    if (!SUPPORTED_EXTENSIONS.includes(extensionOf(name))) {
+      throw new Error(`${name}: 対応していない形式です（${SUPPORTED_EXTENSIONS.join(' / ')} のみ）`);
+    }
+    let table;
+    try {
+      table = await readTableFromBytes(name, bytes);
+    } catch (e) {
+      if (e instanceof DataFormatError) throw new Error(`${name}: ${e.message}`);
+      throw new Error(`${name}: ファイルを読み取れませんでした`);
+    }
+    const { events, warnings } = preprocess(table, name);
+    allEvents.push(...events);
+    entries.push({
+      file_name: name,
+      file_format: table.fileFormat,
+      encoding: table.encoding,
+      row_count: events.length,
+      game_ids: uniqueSorted(events, 'game_id'),
+      warnings,
+    });
+  }
+  if (allEvents.length === 0) throw new Error('読み込める行がありません');
+  loadedEvents = allEvents;
+
+  return {
+    files: entries.map(({ warnings, ...summary }) => summary),
+    warnings: [...entries.flatMap((f) => f.warnings), ...duplicateGameWarnings(entries)],
+    ...summarizeEvents(allEvents),
   };
 };
 
