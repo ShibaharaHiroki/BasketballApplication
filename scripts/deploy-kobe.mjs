@@ -3,18 +3,21 @@
  * 大学のサーバ（www.research.kobe-u.ac.jp/csi-val/basketball/）に、アプリを公開する。Windows でも Mac でも同じように動く。
  * csi-val の scripts/deploy-kobe.mjs を元に、このアプリに合わせて変えたもの。
  *
- *   npm run deploy:kobe         試合データを変換して本番用にビルドし、変わったファイルだけを送る（これ 1 つで公開まで）
+ *   npm run deploy:kobe         本番用にビルドし、変わったファイルだけを送る（これ 1 つで公開まで）
  *   npm run deploy:kobe:check   下見。ビルドして、サーバとの違いとパスワード保護の状態を表示するだけ（サーバは変更しない）
  *
+ * 試合データはサーバに置かない。利用者が自分の PC から読み込む（DEPLOY.md）。
+ *
  * npm run deploy:kobe の流れ:
- *   1. 試合データを JSON に変換し、本番用にビルドして検査する（失敗したら、サーバには送らずに止まる）
+ *   1. 本番用にビルドして検査する（試合データが入っているなど、問題があればサーバには送らずに止まる）
  *   2. サーバとの違いを表示し、DEPLOY と入力したら送る
  *   3. 最初にパスワード保護（.htaccess）を置き、ログインせずに開くとパスワードを求められることを確かめてから、
- *      画面と試合データを送る（確かめられなければ、試合データは送らない）
+ *      画面を送る（確かめられなければ、画面は送らない）
  *
  * オプション: --no-build（今の frontend/build をそのまま使う）
  *            --verify（前回の一覧を使わず、同じサイズのファイルは中身を読んで比べる。サーバを手で直したとき）
- *            --prune（basketball/ の中で、サーバにだけある古いファイルを消す。隠しファイルは消さない。消す前に確認する）
+ *            --prune（basketball/ の中で、サーバにだけある古いファイル（以前に置いた試合データなど）を消す。
+ *                     隠しファイルは消さない。消す前に確認する）
  *
  * 安全のために:
  * - 送り先は public_html/basketball/ だけ。その外（csi-val のファイル）は読みも消しもしない。
@@ -22,12 +25,12 @@
  * - パスワードは画面で入力する（ファイル・環境変数・コマンドの引数には書かない）。ログイン ID だけは KOBE_DEPLOY_USER で既定値にできる。
  * - 各ファイルは一時ファイルに書いてから置き換える（書きかけのファイルが公開されない）。ページは最後に送る。
  * - ソースマップは作らない（画面のプログラムの元のコードを公開しない）。
- * 試合データは Git に入らないので、GitHub との同期はしない（コードの変更は、ふだんどおり commit・push する）。
+ * GitHub との同期はしない（コードの変更は、ふだんどおり commit・push する）。
  * 詳しくは DEPLOY.md。
  */
 import { spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { createReadStream, existsSync, readFileSync } from 'node:fs';
+import { createReadStream, existsSync, readFileSync, rmSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -151,7 +154,8 @@ function runNode(label, args, { cwd = ROOT, env = {} } = {}) {
 function buildForProduction() {
   const rewired = join(FRONTEND, 'node_modules', 'react-app-rewired', 'bin', 'index.js');
   if (!existsSync(rewired)) throw new Stop('frontend の部品が入っていません。先に npm install を実行してください');
-  runNode('試合データの変換', ['backend/scripts/build-data.mjs']);
+  // 以前のしくみで作った公開用の試合データが残っていれば、ビルドに入らないよう消す
+  rmSync(join(FRONTEND, 'public', 'data'), { recursive: true, force: true });
   runNode('本番用のビルド', [rewired, 'build'], { cwd: FRONTEND, env: { GENERATE_SOURCEMAP: 'false' } });
 }
 
@@ -163,7 +167,7 @@ async function inspectBuild(local) {
   return {
     indexHtml: readFileSync(index, 'utf8'),
     htaccess: existsSync(htaccessPath) ? readFileSync(htaccessPath, 'utf8') : null,
-    hasDataIndex: existsSync(join(BUILD, 'data', 'index.json')),
+    dataFiles: local.filter((l) => l.path.startsWith('data/')).length,
     sourceMaps: local.filter((l) => l.path.endsWith('.map')).length,
     passwordFile: TARGET.passwordFile,
   };
@@ -186,7 +190,7 @@ async function scanLocal() {
   });
 }
 
-/** 未コミットのコードの変更があれば知らせる（止めはしない。試合データは Git の対象外） */
+/** 未コミットのコードの変更があれば知らせる（止めはしない） */
 function warnIfUncommitted() {
   const r = spawnSync('git', ['status', '--porcelain'], { cwd: ROOT, encoding: 'utf8' });
   if (r.status !== 0) return;
@@ -438,7 +442,7 @@ async function main() {
       process.stdout.write(`\r  ${done}/${uploadPaths.length}`);
     };
 
-    // 1. パスワード保護を置いて、効いていることを確かめる（確かめられなければ、画面も試合データも送らない）
+    // 1. パスワード保護を置いて、効いていることを確かめる（確かめられなければ、画面は送らない）
     const [htaccess, assets, pages] = uploadOrder(uploadPaths);
     if (htaccess.length) {
       console.log('\n▶ パスワード保護（.htaccess）を置いています');
@@ -449,18 +453,18 @@ async function main() {
     const protection = await checkProtection();
     if (!protection.protected) {
       if (!protection.unreachable)
-        throw new Stop(`パスワード保護が効いていないため、画面と試合データは送りませんでした。\n  ${protection.message}`);
+        throw new Stop(`パスワード保護が効いていないため、画面は送りませんでした。\n  ${protection.message}`);
       console.log(`  ${protection.message}`);
       const goOn = await confirm({
         message: 'パスワード保護を確かめられませんでした。ブラウザでパスワードを求められることを確かめてありますか？',
         default: false,
       });
-      if (!goOn) throw new Stop('取りやめました（画面と試合データは送っていません）');
+      if (!goOn) throw new Stop('取りやめました（画面は送っていません）');
     } else console.log(`  ${protection.message}`);
 
-    // 2. 画面の部品と試合データ → ページの順に送る
+    // 2. 画面の部品 → ページの順に送る
     if (assets.length || pages.length) {
-      console.log('\n▶ 送っています（画面の部品・試合データ → ページの順）');
+      console.log('\n▶ 送っています（画面の部品 → ページの順）');
       await mapLimit(assets, PARALLEL, send);
       await mapLimit(pages, PARALLEL, send);
       console.log('');

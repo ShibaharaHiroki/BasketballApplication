@@ -59,7 +59,7 @@ const ContributionView = () => {
   useAutoFetch(loadSummary ? fetchContribution : null, setContribution, '貢献度・期待値の取得に失敗しました');
 
   if (!loadSummary) {
-    return <EmptyState message="左のパネルでファイルを選んで「読み込む」を押してください" />;
+    return <EmptyState message="左のパネルの「PC のファイルを読み込む」で試合データを選んでください" />;
   }
   if (!contribution) {
     return <EmptyState message="読み込み中…" />;

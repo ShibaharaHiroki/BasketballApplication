@@ -1,8 +1,7 @@
 /**
  * プレーバイプレーの CSV / Excel の中身を、イベントの配列にする。
  *
- * ファイルの読み書きはしないので、Node（data_loader.js・データの変換）とブラウザ（Google ドライブから読み込むとき）の
- * 両方で使う。
+ * ファイルの読み書きはしない。ブラウザ（利用者の PC のファイルを読み込むとき）で使う。
  *
  * 汎用部品（他のデータ形式でも使える）:
  *     readTableFromBytes  CSV / Excel の中身を文字コード自動判定で読む
@@ -100,6 +99,40 @@ const SHOT_PATTERNS = [
 ];
 
 const NUMERIC_PATTERN = /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/;
+
+// 同じフォルダに出力される、プレーバイプレーではないファイル
+const NON_PLAY_BY_PLAY_FILE = /_box_score.csv$|^game_list.xlsx$/i;
+
+/** ボックススコアや試合の一覧など、プレーバイプレーではないファイルか。 */
+export function isNonPlayByPlayFile(fileName) {
+  return NON_PLAY_BY_PLAY_FILE.test(fileName);
+}
+
+// 試合の一覧。画面で使う列だけを読む（試合映像の URL などは読まない）
+const GAME_LIST_FILE = /^game_list\.xlsx$/i;
+const GAME_LIST_COLUMNS = {
+  'Game ID': 'game_id',
+  Date: 'date',
+  Name: 'name',
+  'Team A': 'team_a',
+  'Team B': 'team_b',
+};
+
+/** 試合の一覧（対戦日・大会名・チームの並び）のファイルか。 */
+export function isGameListFile(fileName) {
+  return GAME_LIST_FILE.test(fileName);
+}
+
+/** 試合の一覧の表を、試合ごとの情報の配列にする。試合 ID のない行は、対応するプレーバイプレーがないので除く。 */
+export function parseGameList(table, fileName) {
+  return renameColumns(table, GAME_LIST_COLUMNS, fileName)
+    .map((raw) => Object.fromEntries(Object.entries(raw).map(([key, value]) => [key, normalizeText(value)])))
+    .filter((row) => row.game_id !== '')
+    .map((row) => {
+      const date = new Date(row.date);
+      return { ...row, date: Number.isNaN(date.getTime()) ? null : date.toISOString().slice(0, 10) };
+    });
+}
 
 /** ファイルの中身や名前が想定の形式ではない。 */
 export class DataFormatError extends Error {}

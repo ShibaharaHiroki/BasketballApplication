@@ -302,7 +302,7 @@ const DetailedAnalysis = () => {
   useAutoFetch(gameId ? fetchAnalysis : null, setAnalysis, '詳細分析の取得に失敗しました');
 
   if (!loadSummary) {
-    return <EmptyState message="左のパネルでファイルを選んで「読み込む」を押してください" />;
+    return <EmptyState message="左のパネルの「PC のファイルを読み込む」で試合データを選んでください" />;
   }
   if (!gameId) {
     return <EmptyState message="上のメニューで試合を選んでください" />;

@@ -28,15 +28,13 @@ test('only files whose contents may differ are sent or read back', () => {
   const local = [
     { path: 'index.html', size: 10, sha256: h('a') },
     { path: 'static/js/main.ab12.js', size: 5, sha256: h('b') },
-    { path: 'data/events-0123abcd.json', size: 7, sha256: h('c') },
-    { path: 'data/index.json', size: 3, sha256: h('d') },
+    { path: 'asset-manifest.json', size: 3, sha256: h('d') },
     { path: '.htaccess', size: 4, sha256: h('e') },
   ];
   const remote = [
     { path: 'index.html', size: 10 },
     { path: 'static/js/main.ab12.js', size: 5 },
-    { path: 'data/events-0123abcd.json', size: 7 },
-    { path: 'data/index.json', size: 3 },
+    { path: 'asset-manifest.json', size: 3 },
     { path: 'data/events-old0000.json', size: 9 },
     { path: '.htaccess', size: 4 },
     { path: MANIFEST_NAME, size: 100 },
@@ -46,8 +44,7 @@ test('only files whose contents may differ are sent or read back', () => {
   const byPath = Object.fromEntries(classify(local, remote, manifest).map((e) => [e.path, e]));
   assert.equal(byPath['index.html'].status, 'upload');
   assert.equal(byPath['static/js/main.ab12.js'].status, 'same'); // 名前に中身のハッシュが入っている
-  assert.equal(byPath['data/events-0123abcd.json'].status, 'same');
-  assert.equal(byPath['data/index.json'].status, 'check'); // ハッシュが名前にない → 読んで比べる
+  assert.equal(byPath['asset-manifest.json'].status, 'check'); // ハッシュが名前にない → 読んで比べる
   assert.equal(byPath['.htaccess'].status, 'check');
   assert.deepEqual(byPath['data/events-old0000.json'], { path: 'data/events-old0000.json', status: 'remote-only', protected: false });
   assert.equal(byPath[MANIFEST_NAME], undefined);
@@ -58,9 +55,9 @@ test('only files whose contents may differ are sent or read back', () => {
 });
 
 test('the password protection goes first and the page goes last', () => {
-  const [first, assets, pages] = uploadOrder(['index.html', 'data/index.json', '.htaccess', 'static/js/a.js']);
+  const [first, assets, pages] = uploadOrder(['index.html', 'asset-manifest.json', '.htaccess', 'static/js/a.js']);
   assert.deepEqual(first, ['.htaccess']);
-  assert.deepEqual(assets, ['data/index.json', 'static/js/a.js']);
+  assert.deepEqual(assets, ['asset-manifest.json', 'static/js/a.js']);
   assert.deepEqual(pages, ['index.html']);
 });
 
@@ -76,16 +73,16 @@ test('paths that could escape the public folder are rejected', () => {
   for (const ok of ['index.html', 'static/js/a.b.js', '.htaccess']) assert.ok(isSafeRelativePath(ok), ok);
   for (const bad of ['', '/etc/passwd', '../x', 'a/../b', 'a//b', 'a\\b', './a', 'a\nb'])
     assert.ok(!isSafeRelativePath(bad), JSON.stringify(bad));
-  assert.equal(tempPathFor('data/index.json', 'ab'), 'data/.index.json.ab.deploy-tmp');
+  assert.equal(tempPathFor('static/js/a.js', 'ab'), 'static/js/.a.js.ab.deploy-tmp');
 });
 
-test('a build without password protection, data, or relative paths is refused', () => {
-  const good = { indexHtml: '<script src="./static/js/main.js"></script>', htaccess: HTACCESS, hasDataIndex: true, sourceMaps: 0, passwordFile: PASSWORD_FILE };
+test('a build without password protection or relative paths, or with match data, is refused', () => {
+  const good = { indexHtml: '<script src="./static/js/main.js"></script>', htaccess: HTACCESS, dataFiles: 0, sourceMaps: 0, passwordFile: PASSWORD_FILE };
   assert.deepEqual(checkBuildForPublish(good), []);
   assert.equal(checkBuildForPublish({ ...good, htaccess: null }).length, 1);
   assert.equal(checkBuildForPublish({ ...good, htaccess: HTACCESS.replace('Require valid-user', '') }).length, 1);
   assert.equal(checkBuildForPublish({ ...good, htaccess: HTACCESS.replace(PASSWORD_FILE, '/tmp/x') }).length, 1);
-  assert.equal(checkBuildForPublish({ ...good, hasDataIndex: false }).length, 1);
+  assert.equal(checkBuildForPublish({ ...good, dataFiles: 12 }).length, 1);
   assert.equal(checkBuildForPublish({ ...good, indexHtml: '<script src="/static/js/main.js"></script>' }).length, 1);
   assert.equal(checkBuildForPublish({ ...good, sourceMaps: 2 }).length, 1);
 });

@@ -5,8 +5,6 @@ export const EVENTS_PAGE_SIZE = 100;
 const AppContext = createContext(undefined);
 
 export const AppProvider = ({ children }) => {
-  const [dataFiles, setDataFiles] = useState([]);
-  const [selectedFileNames, setSelectedFileNames] = useState([]);
   const [loadSummary, setLoadSummary] = useState(null);
   const [eventFilter, setEventFilter] = useState({});
   const [eventsOffset, setEventsOffset] = useState(0);
@@ -23,10 +21,6 @@ export const AppProvider = ({ children }) => {
   return (
     <AppContext.Provider
       value={{
-        dataFiles,
-        setDataFiles,
-        selectedFileNames,
-        setSelectedFileNames,
         loadSummary,
         setLoadSummary,
         eventFilter,

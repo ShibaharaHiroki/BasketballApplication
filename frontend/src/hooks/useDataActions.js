@@ -1,21 +1,20 @@
 import { useCallback } from 'react';
 import { useAppContext } from '../context/AppContext';
-import { listFiles, loadData, loadLocalFiles } from '../services/api';
-import { chooseFilesFromDrive } from '../services/googleDrive';
+import { loadLocalFiles } from '../services/api';
 import { useApiAction } from './useApiAction';
 
-/** 公開されている試合データの一覧を取得する */
-export const useReloadDataFiles = () => {
-  const { setDataFiles, setSelectedFileNames } = useAppContext();
-  const runApi = useApiAction();
+const MAX_LOCAL_FILE_BYTES = 20 * 1024 * 1024;
 
-  return useCallback(async () => {
-    const res = await runApi(listFiles, { errorTitle: '試合データの一覧を取得できません' });
-    if (!res) return;
-    setDataFiles(res.files);
-    setSelectedFileNames(res.files.map((f) => f.file_name));
-  }, [runApi, setDataFiles, setSelectedFileNames]);
-};
+/** PC で選んだファイル（File の配列）の中身を読む。サーバーには送らない */
+const readLocalFiles = async (files) =>
+  Promise.all(
+    files.map(async (file) => {
+      if (file.size > MAX_LOCAL_FILE_BYTES) {
+        throw new Error(`${file.name}: ファイルが大きすぎます（上限 ${MAX_LOCAL_FILE_BYTES / 1024 / 1024} MB）`);
+      }
+      return { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) };
+    })
+  );
 
 /** 読み込み結果を表示に反映し、絞り込み条件と各画面の表示をリセットする */
 const useApplyLoadResult = () => {
@@ -38,30 +37,14 @@ const useApplyLoadResult = () => {
 
 const loadedTitle = (r) => `${r.total_rows} 行を読み込みました`;
 
-/** 選択中のファイルを読み込む */
-export const useLoadSelectedFiles = () => {
-  const { selectedFileNames } = useAppContext();
+/** PC で選んだファイル（File の配列）を読み込む */
+export const useLoadLocalFiles = () => {
   const runApi = useApiAction();
   const applyLoadResult = useApplyLoadResult();
 
-  return useCallback(async () => {
-    const res = await runApi(() => loadData({ file_names: selectedFileNames }), {
-      errorTitle: 'データの読み込みに失敗しました',
-      successTitle: loadedTitle,
-    });
-    if (res) applyLoadResult(res);
-  }, [runApi, selectedFileNames, applyLoadResult]);
-};
-
-/** Google ドライブでファイルを選んで読み込む。ボタンのクリックから直接呼ぶ */
-export const useLoadFromDrive = () => {
-  const runApi = useApiAction();
-  const applyLoadResult = useApplyLoadResult();
-
-  return useCallback(async () => {
-    const files = await runApi(chooseFilesFromDrive, { errorTitle: 'Google ドライブから受け取れませんでした' });
-    if (!files || files.length === 0) return;
-    const res = await runApi(() => loadLocalFiles(files), {
+  return useCallback(async (selected) => {
+    if (selected.length === 0) return;
+    const res = await runApi(async () => loadLocalFiles(await readLocalFiles(selected)), {
       errorTitle: 'データの読み込みに失敗しました',
       successTitle: loadedTitle,
     });

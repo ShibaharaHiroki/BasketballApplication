@@ -1,8 +1,8 @@
 /**
  * 画面が使うデータ処理。サーバーのプログラムは使わず、すべてブラウザの中で行う。
  *
- * 公開フォルダの data/ にある JSON（npm run data:build で作る）か、利用者が Google ドライブから選んだファイルを読み、
- * backend/core の集計処理にかける。
+ * 利用者が自分の PC から選んだファイルを読み、backend/core の集計処理にかける。
+ * 試合データはサーバーに置かず、送りもしない。画面を閉じると消える。
  * 利用者の制限はサーバーの Basic 認証で行う（DEPLOY.md）。
  */
 import { parseFilterRequest, parseGetEventsRequest } from '../../../backend/api/validation.js';
@@ -13,6 +13,9 @@ import {
   DataFormatError,
   SUPPORTED_EXTENSIONS,
   extensionOf,
+  isGameListFile,
+  isNonPlayByPlayFile,
+  parseGameList,
   preprocess,
   readTableFromBytes,
 } from '../../../backend/core/play_by_play.js';
@@ -20,31 +23,12 @@ import { uniqueSorted } from '../../../backend/core/utils.js';
 
 // 読み込んだイベント。ブラウザの画面ごとに持つので、他の利用者には影響しない
 let loadedEvents = null;
-// data/index.json の内容（ファイル名 → 一覧の項目）
-let fileEntries = new Map();
-// data/index.json の試合の一覧（試合 ID → 対戦日・大会名・チーム）
+// 試合の一覧（game_list.xlsx。一緒に選んだときだけ）。試合 ID → 対戦日・大会名・チーム
 let gameInfo = new Map();
-
-const fetchJson = async (path) => {
-  const res = await fetch(`data/${path}`, { cache: 'no-cache' });
-  if (!res.ok) throw new Error(`data/${path} を読み込めませんでした（${res.status}）`);
-  try {
-    return await res.json();
-  } catch {
-    throw new Error(`data/${path} が見つからないか、形式が正しくありません`);
-  }
-};
 
 const getLoadedEvents = () => {
   if (loadedEvents === null) throw new Error('データが読み込まれていません');
   return loadedEvents;
-};
-
-export const listFiles = async () => {
-  const { files, games } = await fetchJson('index.json');
-  fileEntries = new Map(files.map((f) => [f.file_name, f]));
-  gameInfo = new Map(games.map((g) => [g.game_id, g]));
-  return { files };
 };
 
 /** 試合の一覧にある情報。一覧にない試合は undefined。 */
@@ -63,47 +47,39 @@ const duplicateGameWarnings = (entries) => {
     .map(([gameId, names]) => `試合ID ${gameId} が複数のファイルに含まれています: ${names.join(', ')}`);
 };
 
-export const loadData = async ({ file_names: fileNames }) => {
-  const entries = fileNames.map((name) => {
-    const entry = fileEntries.get(name);
-    if (!entry) throw new Error(`一覧にないファイルです: ${name}`);
-    return entry;
-  });
-  const eventsByFile = await Promise.all(entries.map((f) => fetchJson(f.data_file)));
-  const events = eventsByFile.flat();
-  loadedEvents = events;
-
-  return {
-    files: entries.map(({ file_name, file_format, encoding, row_count, game_ids }) => ({
-      file_name,
-      file_format,
-      encoding,
-      row_count,
-      game_ids,
-    })),
-    warnings: [...entries.flatMap((f) => f.warnings), ...duplicateGameWarnings(entries)],
-    ...summarizeEvents(events),
-  };
+/** 1 ファイルを表として読む。読めなければ、ファイル名つきのエラーにする */
+const readTable = async (name, bytes) => {
+  if (!SUPPORTED_EXTENSIONS.includes(extensionOf(name))) {
+    throw new Error(`${name}: 対応していない形式です（${SUPPORTED_EXTENSIONS.join(' / ')} のみ）`);
+  }
+  try {
+    return await readTableFromBytes(name, bytes);
+  } catch (e) {
+    if (e instanceof DataFormatError) throw new Error(`${name}: ${e.message}`);
+    throw new Error(`${name}: ファイルを読み取れませんでした`);
+  }
 };
 
 /**
- * 利用者の手元から受け取ったファイル（[{ name, bytes }]。Google ドライブから）を読み込む。
- * 公開されている試合データの代わりに、これを集計に使う。ファイルはサーバーに送らない。
+ * 利用者の PC から受け取ったファイル（[{ name, bytes }]）を読み込み、集計に使う。
+ * game_list.xlsx があれば、対戦日・大会名・チームの並びに使う。ボックススコアのファイルは読み飛ばす
+ * （フォルダの中身をまとめて選んでも読めるように）。
  */
 export const loadLocalFiles = async (files) => {
   const entries = [];
   const allEvents = [];
+  let games = [];
+  const skipped = [];
   for (const { name, bytes } of files) {
-    if (!SUPPORTED_EXTENSIONS.includes(extensionOf(name))) {
-      throw new Error(`${name}: 対応していない形式です（${SUPPORTED_EXTENSIONS.join(' / ')} のみ）`);
+    if (isGameListFile(name)) {
+      games = parseGameList(await readTable(name, bytes), name);
+      continue;
     }
-    let table;
-    try {
-      table = await readTableFromBytes(name, bytes);
-    } catch (e) {
-      if (e instanceof DataFormatError) throw new Error(`${name}: ${e.message}`);
-      throw new Error(`${name}: ファイルを読み取れませんでした`);
+    if (isNonPlayByPlayFile(name)) {
+      skipped.push(name);
+      continue;
     }
+    const table = await readTable(name, bytes);
     const { events, warnings } = preprocess(table, name);
     allEvents.push(...events);
     entries.push({
@@ -115,12 +91,17 @@ export const loadLocalFiles = async (files) => {
       warnings,
     });
   }
-  if (allEvents.length === 0) throw new Error('読み込める行がありません');
+  if (allEvents.length === 0) throw new Error('読み込める行がありません（試合ごとのプレーバイプレーの CSV / Excel を選んでください）');
   loadedEvents = allEvents;
+  gameInfo = new Map(games.map((g) => [g.game_id, g]));
 
   return {
     files: entries.map(({ warnings, ...summary }) => summary),
-    warnings: [...entries.flatMap((f) => f.warnings), ...duplicateGameWarnings(entries)],
+    warnings: [
+      ...(skipped.length ? [`プレーバイプレーではないため読み飛ばしました: ${skipped.join(', ')}`] : []),
+      ...entries.flatMap((f) => f.warnings),
+      ...duplicateGameWarnings(entries),
+    ],
     ...summarizeEvents(allEvents),
   };
 };

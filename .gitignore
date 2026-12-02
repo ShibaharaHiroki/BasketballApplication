@@ -1,14 +1,8 @@
 # Node
 node_modules/
 frontend/build/
-# 試合データから作る公開用の JSON
+# 以前のしくみで作った公開用の試合データ（今は作らない。念のため Git に入れない）
 frontend/public/data/
 frontend/.env
 backend/.env
 
-# データ（キャッシュと入力 CSV はリポジトリに含めない）
-backend/data/*
-!backend/data/.gitkeep
-!backend/data/input/
-backend/data/input/*
-!backend/data/input/.gitkeep

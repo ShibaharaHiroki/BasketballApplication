@@ -1,64 +1,41 @@
-import { useEffect } from 'react';
-import { Button, Checkbox, CheckboxGroup, Stack, Text } from '@chakra-ui/react';
+import { useRef } from 'react';
+import { Button, Input, Text } from '@chakra-ui/react';
 import { useAppContext } from '../../context/AppContext';
-import { useLoadFromDrive, useLoadSelectedFiles } from '../../hooks/useDataActions';
-import { isDriveConfigured, preloadDrive } from '../../services/googleDrive';
-import { formatBytes } from '../../utils/format';
+import { useLoadLocalFiles } from '../../hooks/useDataActions';
 import PanelSection from '../common/PanelSection';
 
-/** 公開されている試合データ、または Google ドライブのファイルを選んで読み込む */
+/** 利用者の PC の試合データを選んで読み込む。ファイルはサーバーに送らない */
 const DataFileSelector = () => {
-  const { dataFiles, selectedFileNames, setSelectedFileNames, isLoading } = useAppContext();
-  const loadSelectedFiles = useLoadSelectedFiles();
-  const loadFromDrive = useLoadFromDrive();
+  const { isLoading } = useAppContext();
+  const loadLocalFiles = useLoadLocalFiles();
+  const fileInput = useRef(null);
 
-  // ログインのポップアップをクリック直後に開けるよう、Google の部品を先に読み込む（失敗はクリック時に知らせる）
-  useEffect(() => {
-    if (isDriveConfigured()) preloadDrive().catch(() => {});
-  }, []);
+  const handleFilesChosen = (e) => {
+    const files = [...e.target.files];
+    e.target.value = ''; // 同じファイルをもう一度選べるようにする
+    loadLocalFiles(files);
+  };
 
   return (
     <PanelSection title="試合データ">
-      {dataFiles.length === 0 ? (
-        <Text fontSize="sm" color="gray.500" mb={2}>
-          試合データがありません
-        </Text>
-      ) : (
-        <CheckboxGroup value={selectedFileNames} onChange={(v) => setSelectedFileNames(v)}>
-          <Stack spacing={1} mb={3}>
-            {dataFiles.map((f) => (
-              <Checkbox key={f.file_name} value={f.file_name} size="sm">
-                <Text fontSize="sm" wordBreak="break-all">
-                  {f.file_name}{' '}
-                  <Text as="span" fontSize="xs" color="gray.500">
-                    ({formatBytes(f.size_bytes)})
-                  </Text>
-                </Text>
-              </Checkbox>
-            ))}
-          </Stack>
-        </CheckboxGroup>
-      )}
-      <Button
-        colorScheme="blue"
-        size="sm"
-        w="100%"
-        onClick={loadSelectedFiles}
-        isLoading={isLoading}
-        isDisabled={selectedFileNames.length === 0}
-      >
-        読み込む
+      <Input
+        ref={fileInput}
+        type="file"
+        multiple
+        accept=".csv,.xlsx,.xlsm"
+        display="none"
+        data-testid="local-file-input"
+        onChange={handleFilesChosen}
+      />
+      <Button colorScheme="blue" size="sm" w="100%" onClick={() => fileInput.current.click()} isLoading={isLoading}>
+        PC のファイルを読み込む
       </Button>
-      {isDriveConfigured() && (
-        <>
-          <Button size="sm" variant="outline" w="100%" mt={2} onClick={loadFromDrive} isDisabled={isLoading}>
-            Google ドライブから読み込む
-          </Button>
-          <Text fontSize="xs" color="gray.500" mt={1}>
-            選んだファイルはこのブラウザの中だけで使い、サーバーには送りません
-          </Text>
-        </>
-      )}
+      <Text fontSize="xs" color="gray.500" mt={2}>
+        試合データのフォルダを開き、Ctrl + A でまとめて選べます。game_list.xlsx も選ぶと、対戦日と大会名が表示されます。
+      </Text>
+      <Text fontSize="xs" color="gray.500" mt={1}>
+        選んだファイルはこのブラウザの中だけで使い、サーバーには送りません。画面を閉じると消えます。
+      </Text>
     </PanelSection>
   );
 };

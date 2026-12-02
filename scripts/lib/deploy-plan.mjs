@@ -4,7 +4,7 @@
  *
  * - どのファイルを送るか（前回の公開の一覧 = マニフェストと、サーバ上のサイズで判定する）
  * - 送る順番（パスワード保護の .htaccess を最初に、ページを最後に）
- * - 公開してよいビルドか（パスワード保護の設定と、相対パスで作られているか）
+ * - 公開してよいビルドか（パスワード保護の設定と、相対パスで作られているか、試合データが入っていないか）
  */
 import { createHash } from 'node:crypto';
 
@@ -18,7 +18,7 @@ export const HTACCESS_NAME = '.htaccess';
 export const TEMP_SUFFIX = '.deploy-tmp';
 
 /** 名前に中身のハッシュが入るファイル。同じ名前・同じサイズなら同じとみなす */
-const HASHED_PATH = /^static\/|^data\/events-[0-9a-f]+\.json$/;
+const HASHED_PATH = /^static\//;
 
 /** ssh-keygen -lf と同じ形の指紋（"SHA256:..."） */
 export function fingerprint(key) {
@@ -100,8 +100,8 @@ export function classify(local, remote, manifest, { verify = false } = {}) {
 const isPage = (path) => /\.html$/i.test(path);
 
 /**
- * 送る順番。[パスワード保護, 画面の部品と試合データ, ページ]。
- * .htaccess を最初に置くので、試合データがパスワードなしで見える時間がない。
+ * 送る順番。[パスワード保護, 画面の部品, ページ]。
+ * .htaccess を最初に置くので、画面がパスワードなしで見える時間がない。
  * ページ（index.html）は最後にするので、途中で止まっても、新しいページがまだ届いていないファイルを指さない。
  */
 export function uploadOrder(paths) {
@@ -124,9 +124,10 @@ export function directoriesToCreate(paths, existing) {
 
 /**
  * 公開してよいビルドか。問題の一覧を返す（空なら公開してよい）。
- * @param {{ indexHtml: string, htaccess: string | null, hasDataIndex: boolean, sourceMaps: number, passwordFile: string }} build
+ * 試合データは利用者が PC から読み込むので、ビルドに入っていたら公開しない。
+ * @param {{ indexHtml: string, htaccess: string | null, dataFiles: number, sourceMaps: number, passwordFile: string }} build
  */
-export function checkBuildForPublish({ indexHtml, htaccess, hasDataIndex, sourceMaps, passwordFile }) {
+export function checkBuildForPublish({ indexHtml, htaccess, dataFiles, sourceMaps, passwordFile }) {
   const errors = [];
   if (htaccess === null) {
     errors.push('.htaccess（パスワード保護の設定）がありません');
@@ -136,7 +137,7 @@ export function checkBuildForPublish({ indexHtml, htaccess, hasDataIndex, source
     const file = /^\s*AuthUserFile\s+(\S+)\s*$/m.exec(htaccess)?.[1];
     if (file !== passwordFile) errors.push(`.htaccess の AuthUserFile が ${passwordFile} ではありません（${file ?? 'なし'}）`);
   }
-  if (!hasDataIndex) errors.push('data/index.json（試合データの一覧）がありません');
+  if (dataFiles > 0) errors.push(`試合データ（data/）が ${dataFiles} 個入っています`);
   if (/(?:href|src)="\/static\//.test(indexHtml)) errors.push('画面のファイルが相対パスで作られていません（/basketball/ の下で開けません）');
   if (sourceMaps > 0) errors.push(`ソースマップ（.map）が ${sourceMaps} 個あります`);
   return errors;
